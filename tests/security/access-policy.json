@@ -1,0 +1,32 @@
+{
+  "_comment": "Meridian Expenses access-control policy v1.2. Written from the expenses policy, NOT read off the code. One row = one test. Seed data: claims 1-2 belong to jdoe (staff), 3 to rsmith (staff), 4 to achen (finance), 5 to admin. 302 = redirected to login; 403 = refused.",
+  "users": {
+    "jdoe":   { "username": "jdoe",   "password": "password1",  "role": "staff" },
+    "rsmith": { "username": "rsmith", "password": "letmein",    "role": "staff" },
+    "achen":  { "username": "achen",  "password": "Summer2026", "role": "finance" },
+    "admin":  { "username": "admin",  "password": "admin",      "role": "admin" }
+  },
+  "rules": [
+    { "id": "AC-01", "who": "anon",   "method": "get",  "path": "/",                        "expect": 302, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02" },
+    { "id": "AC-02", "who": "anon",   "method": "get",  "path": "/claim/1",                 "expect": 302, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["Dublin Coach"] },
+    { "id": "AC-03", "who": "jdoe",   "method": "get",  "path": "/claim/1",                 "expect": 200, "cwe": "CWE-639", "wstg": "WSTG-ATHZ-04", "mustContain": ["Dublin Coach"] },
+    { "id": "AC-04", "who": "rsmith", "method": "get",  "path": "/claim/1",                 "expect": 403, "cwe": "CWE-639", "wstg": "WSTG-ATHZ-04", "mustNotContain": ["Dublin Coach", "Client visit"] },
+    { "id": "AC-05", "who": "jdoe",   "method": "get",  "path": "/claim/3",                 "expect": 403, "cwe": "CWE-639", "wstg": "WSTG-ATHZ-04", "mustNotContain": ["Tesco", "Team lunch"] },
+    { "id": "AC-06", "who": "achen",  "method": "get",  "path": "/claim/1",                 "expect": 200, "cwe": "CWE-863", "wstg": "WSTG-ATHZ-02" },
+    { "id": "AC-07", "who": "anon",   "method": "get",  "path": "/admin/users",             "expect": 302, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["achen"] },
+    { "id": "AC-08", "who": "jdoe",   "method": "get",  "path": "/admin/users",             "expect": 403, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["achen"] },
+    { "id": "AC-09", "who": "achen",  "method": "get",  "path": "/admin/users",             "expect": 403, "cwe": "CWE-863", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["rsmith"] },
+    { "id": "AC-10", "who": "admin",  "method": "get",  "path": "/admin/users",             "expect": 200, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustContain": ["achen"] },
+    { "id": "AC-11", "who": "anon",   "method": "get",  "path": "/receipt?f=claim-1.txt",   "expect": 302, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["receipt for claim 1"] },
+    { "id": "AC-12", "who": "rsmith", "method": "get",  "path": "/receipt?f=claim-1.txt",   "expect": 403, "cwe": "CWE-639", "wstg": "WSTG-ATHZ-04", "mustNotContain": ["receipt for claim 1"] },
+    { "id": "AC-13", "who": "jdoe",   "method": "get",  "path": "/receipt?f=claim-1.txt",   "expect": 200, "cwe": "CWE-639", "wstg": "WSTG-ATHZ-04", "mustContain": ["receipt for claim 1"] },
+    { "id": "AC-14", "who": "anon",   "method": "get",  "path": "/export",                  "expect": 302, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["Hotel Riu"] },
+    { "id": "AC-15", "who": "jdoe",   "method": "get",  "path": "/export",                  "expect": 403, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustNotContain": ["Hotel Riu"] },
+    { "id": "AC-16", "who": "achen",  "method": "get",  "path": "/export",                  "expect": 200, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "mustContain": ["Hotel Riu"] },
+    { "id": "AC-17", "who": "anon",   "method": "post", "path": "/claim/new",               "expect": 302, "cwe": "CWE-862", "wstg": "WSTG-ATHZ-02", "body": { "merchant": "X", "amount": "10" } },
+    { "id": "AC-18", "who": "jdoe",   "method": "post", "path": "/claim/3/approve",         "expect": 403, "cwe": "CWE-863", "wstg": "WSTG-ATHZ-02" },
+    { "id": "AC-19", "who": "achen",  "method": "post", "path": "/claim/4/approve",         "expect": 403, "cwe": "CWE-841", "wstg": "WSTG-BUSL-06", "note": "segregation of duties: achen owns claim 4" },
+    { "id": "AC-20", "who": "achen",  "method": "post", "path": "/claim/1/approve",         "expect": 302, "cwe": "CWE-863", "wstg": "WSTG-ATHZ-02" },
+    { "id": "AC-21", "who": "rsmith", "method": "post", "path": "/claim/1/edit",            "expect": 403, "cwe": "CWE-639", "wstg": "WSTG-ATHZ-04", "body": { "note": "tampered" } }
+  ]
+}
