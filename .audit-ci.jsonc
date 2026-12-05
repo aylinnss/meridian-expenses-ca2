@@ -1,0 +1,10 @@
+{
+  // SCA threshold: high and critical advisories in runtime dependencies fail.
+  // Accepted risks go in "allowlist" with a reason, owner and review date
+  // recorded in docs/security-exceptions.md. Empty = no accepted risk today.
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  "high": true,
+  "skip-dev": true,
+  "report-type": "summary",
+  "allowlist": []
+}

@@ -1,0 +1,15 @@
+# Gitleaks configuration: default rules plus one Meridian-specific rule.
+title = "meridian gitleaks config"
+
+[extend]
+useDefault = true
+
+# The original CA1 code hard-coded the JWT signing key in server.js. The default
+# rules miss it (low entropy, no provider prefix). This rule also covers the
+# "env var with a literal fallback" form (JWT_SECRET = env || 'literal').
+[[rules]]
+id = "meridian-hardcoded-jwt-secret"
+description = "Hard-coded JWT signing secret (CWE-798)"
+regex = '''(?i)jwt_?secret\s*[:=]\s*(?:process\.env\.\w+\s*(?:\|\||\?\?)\s*)?['"]([^'"\s]{6,})['"]'''
+secretGroup = 1
+keywords = ["jwt_secret", "jwtsecret"]

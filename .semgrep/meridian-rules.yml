@@ -1,0 +1,54 @@
+rules:
+  # Custom rule 1: a route registered with no middleware is reachable without
+  # authorisation. Generic rulesets cannot know which of our routes are public,
+  # so the public list is written down here and reviewed like code.
+  - id: meridian-route-without-authz
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      Route '$PATH' is registered with no authorisation middleware
+      (requireAuth / requireRole). Every non-public Meridian route must use one
+      (CWE-862). If the route really is public, add it to the allow-list in
+      .semgrep/meridian-rules.yml and say why in the pull request.
+    metadata:
+      cwe: "CWE-862: Missing Authorization"
+      owasp: "A01:2021 Broken Access Control"
+      wstg: WSTG-ATHZ-02
+    patterns:
+      - pattern: app.$METHOD("$PATH", $HANDLER)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(get|post|put|patch|delete|all)$
+      - metavariable-regex:
+          metavariable: $PATH
+          # public allow-list: anything NOT matching these is flagged
+          regex: ^(?!(/login|/logout|/go)$).*
+
+  # Custom rule 2: the shell must never come back. CA1 found OS command
+  # injection in /export; CA2 removed child_process entirely.
+  - id: meridian-no-child-process
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      child_process is banned in Meridian (CWE-78 was found here in CA1).
+      Build the output in-process instead.
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+    pattern-either:
+      - pattern: require('child_process')
+      - pattern: require('node:child_process')
+
+  # Custom rule 3: unescaped EJS output. The registry rule for this is WARNING
+  # severity, so it never blocked; on this code base it was 2/2 true positives
+  # (CA1 finding 2.8) and 0 false positives after the fix, so it is promoted to
+  # a blocking rule here. include() of a template is the one legitimate use.
+  - id: meridian-ejs-unescaped-output
+    languages: [generic]
+    severity: ERROR
+    paths:
+      include: ["*.ejs"]
+    message: >-
+      Unescaped EJS output (<%- ... %>) renders raw HTML (CWE-79). Use <%= ... %>.
+    metadata:
+      cwe: "CWE-79: Cross-site Scripting"
+    pattern-regex: <%-(?!\s*include\()
