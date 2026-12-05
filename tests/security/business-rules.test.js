@@ -39,8 +39,9 @@ describe('BR: claim amounts follow the expenses policy', () => {
       const s = String(v).trim();
       const n = Number(s);
       // keep only values the policy forbids
+         // eslint-disable-next-line security/detect-unsafe-regex -- EXC-01 (same pattern as server.js)
       return !(/^\d{1,7}(\.\d{1,2})?$/.test(s) && n > 0 && n <= LIMIT);
-    });
+    })
     await fc.assert(fc.asyncProperty(outOfPolicy, async (v) => {
       const before = count();
       const res = await agent.post('/claim/new').type('form').send({ merchant: 'Prop', amount: String(v) });

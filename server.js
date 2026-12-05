@@ -26,6 +26,7 @@ const RECEIPT_DIR = path.join(__dirname, 'receipts');
 // Business rules (expenses policy v1.2). Written down once, tested in
 // tests/security/business-rules.test.js.
 const CLAIM_LIMIT_EUR = 2000;                 // single-claim ceiling
+// eslint-disable-next-line security/detect-unsafe-regex -- EXC-01: bounded quantifiers, no nested repetition, no ReDoS (owner: A. Yalcin, review 2027-03-01)
 const AMOUNT_FORMAT = /^\d{1,7}(\.\d{1,2})?$/; // positive, max 2 decimals
 const APPROVER_ROLES = ['finance', 'admin'];
 
