@@ -1,0 +1,159 @@
+# Meridian Expenses — automated security testing pipeline (CA2)
+#
+# Runs on every pull request, every push to main, weekly on a schedule (new
+# advisories are published against code that has not changed) and on demand.
+# Branch protection on main requires the "security-gate" check, so nothing
+# merges without passing it. That is what makes the check unavoidable.
+#
+# Supply-chain hygiene for the pipeline itself:
+#  * every third-party action is pinned to a full commit SHA (the comment
+#    records the release it was checked against), after CVE-2025-30066
+#    (tj-actions/changed-files) showed that mutable tags can be repointed;
+#  * the job token is read-only; no pull_request_target; secrets never echoed;
+#  * tool binaries are pinned to a version and checked against a SHA-256.
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  GITLEAKS_VERSION: "8.24.3"
+  GITLEAKS_SHA256: "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c"
+  SEMGREP_VERSION: "1.188.0"
+
+jobs:
+  # ---------------------------------------------------------------- SECRETS
+  secrets:
+    name: secrets (Gitleaks) — any finding fails
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # full history: a secret deleted later is still leaked
+          persist-credentials: false
+      - name: Install Gitleaks (pinned + checksum verified)
+        run: |
+          curl -sSfL -o gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && sudo mv gitleaks /usr/local/bin/
+      # Pull requests and pushes: every commit reachable from this branch, so a
+      # secret on someone else's unmerged branch does not block unrelated work.
+      # Weekly schedule: every branch on the remote (--all), so an abandoned
+      # branch that still holds a secret is found too.
+      - name: Scan git history (this branch)
+        if: github.event_name != 'schedule'
+        run: gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="HEAD" .
+      - name: Scan git history (all branches, scheduled)
+        if: github.event_name == 'schedule'
+        run: gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 --log-opts="--all" .
+
+  # ------------------------------------------------------------------- SAST
+  sast:
+    name: SAST (ESLint + Semgrep) — error severity fails
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: ESLint security rules ('error' fails, 'warn' reports)
+        run: npx eslint .
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Semgrep (pinned)
+        run: pip install "semgrep==${SEMGREP_VERSION}"
+      - name: Semgrep gate — registry + Meridian custom rules, ERROR fails
+        run: |
+          semgrep scan --config p/javascript --config .semgrep/ \
+            --severity ERROR --error
+      - name: Semgrep full report (WARNING/INFO, never blocks)
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          semgrep scan --config p/javascript --config .semgrep/ \
+            --sarif --output reports/semgrep.sarif
+      - name: Upload SAST report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-sarif
+          path: reports/semgrep.sarif
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------- SCA
+  sca:
+    name: SCA (npm audit + audit-ci) — high/critical runtime fails
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci                       # installs exactly what the lockfile pins
+      - name: Gate — high/critical advisories in runtime dependencies
+        run: npx audit-ci --config .audit-ci.jsonc
+      - name: Supply-chain — registry signatures and provenance
+        run: npm audit signatures
+      - name: Report only — everything else, including dev dependencies
+        continue-on-error: true
+        run: npm audit --audit-level=low
+
+  # ------------------------------------------------------ CUSTOM TESTS
+  custom-tests:
+    name: custom security tests (access policy + business rules) — any failure fails
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Run policy matrix and business-rule tests (fresh seeded DB, random JWT key)
+        run: npm run test:security -- --ci
+
+  # ------------------------------------------------------------ THE GATE
+  # The single required status check in branch protection. It passes only if
+  # every gate above passed, so adding a new gate never needs a settings change.
+  security-gate:
+    name: security-gate
+    runs-on: ubuntu-latest
+    needs: [secrets, sast, sca, custom-tests]
+    if: always()
+    steps:
+      - name: All security gates must pass
+        run: |
+          echo "secrets=${{ needs.secrets.result }} sast=${{ needs.sast.result }} sca=${{ needs.sca.result }} custom-tests=${{ needs['custom-tests'].result }}"
+          test "${{ needs.secrets.result }}" = "success"
+          test "${{ needs.sast.result }}" = "success"
+          test "${{ needs.sca.result }}" = "success"
+          test "${{ needs['custom-tests'].result }}" = "success"
