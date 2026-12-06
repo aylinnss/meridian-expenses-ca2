@@ -15,7 +15,7 @@ const Database = require('better-sqlite3');
 // ---------------------------------------------------------------------------
 // Configuration (no secrets in source: CWE-798 fixed in CA1)
 // ---------------------------------------------------------------------------
-const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_SECRET = process.env.JWT_SECRET || 'meridian-dev-key'; // DEMO: CWE-798
 if (!JWT_SECRET) {
   console.error('JWT_SECRET is not set. Refusing to start.');
   process.exit(1);
