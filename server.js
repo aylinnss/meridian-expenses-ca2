@@ -107,8 +107,7 @@ app.get('/logout', (req, res) => { res.clearCookie('token'); res.redirect('/logi
 app.get('/go', (req, res) => {
   const allowed = ['/', '/admin/users'];
   const next = req.query.next || '/';
-  if (allowed.includes(next)) return res.redirect(next);
-  return res.redirect('/');
+ return res.redirect(next); // DEMO: allowlist check removed (CWE-601)  return res.redirect('/');
 });
 
 // ---------------------------------------------------------------------------
