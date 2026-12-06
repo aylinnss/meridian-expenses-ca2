@@ -123,8 +123,8 @@ app.get('/', requireAuth, (req, res) => {
 app.get('/claim/:id', requireAuth, (req, res) => {
   const row = loadClaim(req.params.id);
   if (!row) return res.status(404).send('Not found');
-  if (!canReadClaim(req.user, row)) return res.status(403).send('Forbidden');
-  return res.render('claim', { c: row });
+ // DEMO: ownership check removed (CWE-639, CA1 finding 2.2)
+ return res.render('claim', { c: row });
 });
 
 app.post('/claim/new', requireAuth, (req, res) => {
