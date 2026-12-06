@@ -181,9 +181,6 @@ app.get('/export', requireRole(...APPROVER_ROLES), (req, res) => {
   // CA1 validated the month before passing it to a shell. CA2 removes the
   // shell entirely (CWE-78 cannot recur) and builds the CSV in-process.
   const month = req.query.month || '2026-09';
-    // DEMO: deliberately re-introduced CWE-78 (CA1 finding 2.5)
-  const { exec } = require('child_process');
-  exec(`sqlite3 ${DB_FILE} '.mode csv' '.once /tmp/expenses-${month}.csv' 'SELECT * FROM claims'`);
   if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).send('Bad month');
   const rows = db.prepare('SELECT id, user_id, merchant, amount, status FROM claims').all();
   const esc = (v) => '"' + String(v).replace(/"/g, '""') + '"';
