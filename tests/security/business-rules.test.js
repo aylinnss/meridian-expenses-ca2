@@ -31,17 +31,15 @@ describe('BR: claim amounts follow the expenses policy', () => {
 
   test('BR-02 property: any amount outside (0, 2000] is refused and never stored', async () => {
     const agent = await agentFor('jdoe');
+    // Invalid inputs are built from the written policy, family by family, so the
+    // expected result does not depend on the application's own validation code.
     const outOfPolicy = fc.oneof(
-      fc.double({ max: 0, noNaN: true }),                      // zero and negatives
-      fc.double({ min: LIMIT + 0.01, max: 1e12, noNaN: true }), // above the limit
-      fc.string(),                                              // arbitrary text
-    ).filter((v) => {
-      const s = String(v).trim();
-      const n = Number(s);
-      // keep only values the policy forbids
-         // eslint-disable-next-line security/detect-unsafe-regex -- EXC-01 (same pattern as server.js)
-      return !(/^\d{1,7}(\.\d{1,2})?$/.test(s) && n > 0 && n <= LIMIT);
-    })
+      fc.double({ max: 0, noNaN: true }).map(String),                           // zero or negative
+      fc.integer({ min: 200001, max: 1e9 }).map((c) => (c / 100).toFixed(2)),   // above the EUR 2,000 limit
+      fc.integer({ min: 1, max: 2000000 }).filter((m) => m % 10 !== 0)
+        .map((m) => (m / 1000).toFixed(3)),                                     // three decimal places
+      fc.string().filter((s) => Number.isNaN(Number(s))),                       // not a number at all
+    );
     await fc.assert(fc.asyncProperty(outOfPolicy, async (v) => {
       const before = count();
       const res = await agent.post('/claim/new').type('form').send({ merchant: 'Prop', amount: String(v) });
