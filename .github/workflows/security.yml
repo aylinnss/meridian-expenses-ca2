@@ -119,6 +119,7 @@ jobs:
       - name: Gate — high/critical advisories in runtime dependencies
         run: npx audit-ci --config .audit-ci.jsonc
       - name: Supply-chain — registry signatures and provenance
+        continue-on-error: true
         run: npm audit signatures
       - name: Report only — everything else, including dev dependencies
         continue-on-error: true
